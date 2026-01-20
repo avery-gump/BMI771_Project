@@ -10,12 +10,11 @@
 
 # Lidar Waveforms are Worth 40×128×33 Words
 
-
 This repository provides the official code for **"Lidar Waveforms are Worth 40×128×33 Words"** (ICCV 2025).
 
 **Included Components:**
-- **Neural DSP**: The transformer architecture for lidar waveform processing
-- **Synthetic CARLA Dataset**: Simulation-based training data
+- **Neural DSP**: The transformer architecture for lidar waveform processing.
+- **Synthetic CARLA Dataset**: Simulation-based training data.
 **Note**: The real lidar waveform data contains proprietary sensor information and cannot be released.
 
 ![Data Exploration](docs/teaser.gif)
@@ -37,7 +36,7 @@ pip install -e .
 ```
 ## Data 
 
-### Prepare the dataset 
+### Prepare the Dataset 
 
 - Download the synthetic CARLA dataset [here](https://light.princeton.edu/datasets/automated_driving_dataset). 
 - Create a  ```data``` folder in the root directory of this package.
@@ -65,7 +64,7 @@ pip install -e .
         └── ...
 ```
 
-### Explore the data
+### Explore the Data
 
 You can explore the waveform data and the ground truth in the interactive viewer:
 
@@ -75,7 +74,7 @@ python scripts/viewer_data.py
 
 ![Data Exploration](docs/dataset_viewer.gif)
 
-## Run A training
+## Run a Training
 
 Launch a training on a single GPU with:
 
