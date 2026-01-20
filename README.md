@@ -15,7 +15,7 @@ This repository provides the official code for **"Lidar Waveforms are Worth 40×
 **Included Components:**
 - **Neural DSP**: The transformer architecture for lidar waveform processing.
 - **Synthetic CARLA Dataset**: Simulation-based training data.
-**Note**: The real lidar waveform data contains proprietary sensor information and cannot be released.
+**Note**: The real lidar waveform data contains proprietary sensor information that the sensor provider is not allowing for release as of now. 
 
 ![Data Exploration](docs/teaser.gif)
 
