@@ -1,0 +1,30 @@
+[project]
+name =  "neuraldsp"
+version = "0.1.0"
+authors = [
+    {name = "Daniel Todo", email = "todo@todo.com"},
+]
+description = "Neural Lidar DSP"
+readme = "README.md"
+dependencies = [
+    "numpy==1.23.4",
+    "pyqtgraph",
+    "PyQt5",
+    "PyOpenGL",
+    "matplotlib",
+    "torch==1.13.1",
+    "torchvision==0.14.1",
+    "torchaudio==0.13.1",
+    "tensorboardX",
+    "tensorboard",
+    "einops",
+    "timm",
+    "wandb",
+    "pyvista",
+]
+requires-python = ">=3.8"
+[tool.setuptools.packages.find]
+where = ["."]  # list of folders that contain the packages (["."] by default)
+include = ["neuraldsp"]
+[tool.pyright]
+exclude=["data"]
