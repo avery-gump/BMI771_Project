@@ -1,7 +1,7 @@
 n_rows: &n_rows 40
 n_cols: &n_cols 128
-n_samples: &n_samples 2112
-n_patchsize: &n_patchsize 64
+n_samples: &n_samples 5
+n_patchsize: &n_patchsize 5
 
 Network:
   name: NeuralDSP 
@@ -17,11 +17,11 @@ Network:
     window_size: [2, 4]
     mlp_ratio: 2
     add_temporal_position_embeddings: False 
-    add_temporal_position_embeddings_sinusoidal: True 
+    add_temporal_position_embeddings_sinusoidal: False 
     add_3D_position_embeddings_sinusoidal: False 
     add_spatial_position_embeddings: False
     dropout: [0.3, 0.3, 0.3, 0.3, 0.3]
-    do_matched_filtering: True 
+    do_matched_filtering: False 
 
 Training:
   batch_size: 4

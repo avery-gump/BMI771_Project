@@ -60,7 +60,26 @@ def eval_metrics_batched(output, target, view_dir):
     metrics_batched = metrics_pc_gpu.eval_metrics(gt_pc, pred_pc)
     return metrics_batched
 
-
+def get_moments(waveform):
+    sensor_tof = torch.argmax(waveform, axis=-2)  # (n_rows, n_cols)
+    offsets = torch.arange(-5, 6,device=waveform.device)   # shape (11,)
+    window = sensor_tof + offsets
+    valid = (window >= 0) & (window < 2112)
+    window_clamped = torch.clamp(window, min=0, max=2111)
+    window = window_clamped.squeeze(-1).unsqueeze(-1)
+    result = torch.gather(waveform, dim=3, index=window)
+    weights = result.squeeze(-1)      # (4,40,11,2112)
+    weights = weights * valid
+    x = window.squeeze(-1).float()  # same shape
+    M0 = weights.sum(dim=3, keepdim=True) + 1e-8  # avoid divide by 0
+    mu1 = (weights * x).sum(dim=3, keepdim=True) / M0  # (4,40,1,2112)
+    x_centered = x - mu1
+    mu0 = M0  # (4,40,1,2112)
+    mu2 = (weights * x_centered**2).sum(dim=3, keepdim=True) / M0
+    mu3 = (weights * x_centered**3).sum(dim=3, keepdim=True) / M0
+    mu4 = (weights * x_centered**4).sum(dim=3, keepdim=True) / M0
+    out = torch.cat([M0, mu1, mu2, mu3, mu4], dim=3).unsqueeze(-1)
+    return out
 def train(name, cfg_name):
 
     cfg_path = f"{CONFIG_PATH}/{cfg_name}"
@@ -99,8 +118,9 @@ def train(name, cfg_name):
             input = to_cuda(input)
             target = to_cuda(target)
 
-            waveform = input["waveform"].unsqueeze(-1)
-            output = model.forward(waveform)
+            waveform = get_moments(input["waveform"].unsqueeze(-1))
+            sensor_tof = input["sensor_tof"]
+            output = model.forward(waveform,sensor_tof)
 
             loss_all = criterion_class_offset(
                 output, target, loss_class_weight=1.0, loss_offset_weight=0.1
@@ -124,17 +144,21 @@ def train(name, cfg_name):
             for input, target in val_dataloader:
                 frame = input["framedir"]
                 input, target = to_cuda(input), to_cuda(target)
-                output = model.forward(input["waveform"].unsqueeze(-1))
+                waveform = get_moments(input["waveform"].unsqueeze(-1))
+                sensor_tof = input["sensor_tof"]
+                output = model.forward(waveform,sensor_tof)
                 log_images(output, target, view_dir, logger, epoch, frame)
-                metrics.append(eval_metrics_batched(output, target, view_dir))
-                logger.log_scalar_metrics(
-                    metrics_pc_gpu.average_dict_list_batched(metrics), epoch, "val"
-                )
+            metrics.append(eval_metrics_batched(output, target, view_dir))
+            logger.log_scalar_metrics(
+                metrics_pc_gpu.average_dict_list_batched(metrics), epoch, "val"
+            )
 
             metrics = []
             for input, target in test_dataloader:
                 input, target = to_cuda(input), to_cuda(target)
-                output = model.forward(input["waveform"].unsqueeze(-1))
+                waveform = get_moments(input["waveform"].unsqueeze(-1))
+                sensor_tof = input["sensor_tof"]
+                output = model.forward(waveform,sensor_tof)
                 metrics.append(eval_metrics_batched(output, target, view_dir))
 
             metrics = metrics_pc_gpu.average_dict_list_batched(metrics)
