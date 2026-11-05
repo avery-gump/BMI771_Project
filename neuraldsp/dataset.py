@@ -3,8 +3,8 @@ import copy
 import torch
 import numpy as np
 from torch.utils.data import Dataset, dataset
-from neuraldsp.convert_torch import convert_from_torch
-from neuraldsp.settings import CARLA_DATA_PATH, CARLA_DIRECTION_FILEPATH
+from convert_torch import convert_from_torch
+from settings import CARLA_DATA_PATH, CARLA_DIRECTION_FILEPATH
 
 
 def generate_echo_proposal_gt(gt_tof, n_samples, downsample_ratio, debug=False):
