@@ -4,8 +4,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 from einops.layers.torch import Rearrange
-from neuraldsp.networks.transformer_helpers import Attention
-from neuraldsp.networks.swin_helpers import (
+from .transformer_helpers import Attention
+from .swin_helpers import (
     WindowAttention,
     Mlp,
     PatchMergingV2,

@@ -99,7 +99,7 @@ def get_precision(gt_pc, pred_pc, tof_threshold=TOF_THRESHOLD):
 
 def get_f_score(gt_pc, pred_pc, tof_threshold=TOF_THRESHOLD, eps=1e-5):
     precision = get_precision(gt_pc, pred_pc, TOF_THRESHOLD)
-    recall = get_precision(gt_pc, pred_pc, TOF_THRESHOLD)
+    recall = get_precision(gt_pc, pred_pc, TOF_THRESHOLD)  # <-- BUG
     f_score = 2 * (precision * recall) / (precision + recall + eps)
     return f_score
 

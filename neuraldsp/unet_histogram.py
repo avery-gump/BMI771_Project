@@ -95,6 +95,122 @@ class Temporal1DAutoencoder(nn.Module):
 LightweightHistogramCAE = Temporal1DAutoencoder
 LightweightHistogramUNet = Temporal1DAutoencoder
 
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from networks.neural_dsp_swinunet import map_patch_offset_to_full_tof_batched
+
+class LatentDSPHead(nn.Module):
+    def __init__(self, pretrained_ae: Temporal1DAutoencoder, freeze_encoder=True, hidden_dim=64, patch_size=64):
+        super().__init__()
+        self.encoder = pretrained_ae
+        self.patch_size = patch_size
+
+        if freeze_encoder:
+            for p in self.encoder.parameters():
+                p.requires_grad = False
+
+        # Per-patch MLP head (swap with a small 2D/3D Conv or Swin block if you want spatial context)
+        self.head = nn.Sequential(
+            nn.LayerNorm(pretrained_ae.latent_dim),
+            nn.Linear(pretrained_ae.latent_dim, hidden_dim),
+            nn.GELU(),
+            nn.Linear(hidden_dim, hidden_dim),
+            nn.GELU(),
+        )
+        self.linear_score = nn.Linear(hidden_dim, 2)
+        self.linear_dist = nn.Linear(hidden_dim, 1)
+
+    def forward(self, waveform):
+        """
+        Accepts NeuralDSP's input shape: (B, H, W, T, 1)
+        """
+        # Convert (B, H, W, T, 1) -> (B, T, H, W) for Temporal1DAutoencoder.encode
+        x = waveform.squeeze(-1).permute(0, 3, 1, 2)
+
+        with torch.set_grad_enabled(any(p.requires_grad for p in self.encoder.parameters())):
+            # (B, H, W, C_latent=16, L_latent=33) -> (B, H, W, 33, 16)
+            latent = self.encoder.encode(x).permute(0, 1, 2, 4, 3)
+
+        feat = self.head(latent)
+
+        mask = F.softmax(self.linear_score(feat), dim=-1)      # (B, H, W, 33, 2)
+        offset = torch.sigmoid(self.linear_dist(feat))         # (B, H, W, 33, 1)
+        tof = map_patch_offset_to_full_tof_batched(offset, self.patch_size)
+
+        return {"patch_class": mask, "patch_offset": offset, "tof": tof, "features": feat}
+import torch
+import torch.nn as nn
+from networks.neural_dsp_swinunet import NeuralDSP
+
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from networks.neural_dsp_swinunet import NeuralDSP, map_patch_offset_to_full_tof_batched
+
+
+class LatentNeuralDSP(nn.Module):
+    """
+    1D on-chip encoder + full-capacity off-chip NeuralDSP (SwinUNet) decoder.
+    Calls self.dsp's blocks directly so NeuralDSP stays completely unmodified.
+    """
+    def __init__(self, pretrained_ae, neural_dsp_kwargs: dict, freeze_encoder: bool = True):
+        super().__init__()
+        self.encoder = pretrained_ae
+        if freeze_encoder:
+            for p in self.encoder.parameters():
+                p.requires_grad = False
+
+        self.dsp = NeuralDSP(**neural_dsp_kwargs)
+
+        embed_dim = neural_dsp_kwargs.get("dim", 64)
+        self.latent_proj = nn.Sequential(
+            nn.LayerNorm(pretrained_ae.latent_dim),
+            nn.Linear(pretrained_ae.latent_dim, embed_dim),
+        )
+
+    def forward(self, waveform):
+        """
+        waveform: (B, H, W, T, 1)
+        """
+        x = waveform.squeeze(-1).permute(0, 3, 1, 2)  # (B, T, H, W)
+
+        with torch.set_grad_enabled(any(p.requires_grad for p in self.encoder.parameters())):
+            # (B, H, W, 16, 33) -> (B, H, W, 33, 16)
+            latent = self.encoder.encode(x).permute(0, 1, 2, 4, 3)
+
+        tokens = self.latent_proj(latent)  # (B, H, W, 33, embed_dim)
+        b, n_rows, n_cols, n_patches, _ = tokens.shape
+
+        if self.dsp.add_temporal_position_embeddings_sinusoidal:
+            dtype, device = tokens.dtype, tokens.device
+            pe_t = torch.zeros((n_patches, self.dsp.dim), dtype=dtype, device=device)
+            pos_t = torch.arange(0, n_patches, dtype=dtype, device=device).unsqueeze(1)
+            div_term = torch.exp(
+                torch.arange(0, self.dsp.dim, 2, dtype=dtype, device=device)
+                * -(math.log(10000.0) / self.dsp.dim)
+            )
+            pe_t[:, 0::2] = torch.sin(pos_t * div_term)
+            pe_t[:, 1::2] = torch.cos(pos_t * div_term)
+            tokens = tokens + pe_t[None, None, None, ...]
+
+        x, res1 = self.dsp.block1(tokens)
+        x, res2 = self.dsp.block2(x)
+        x, _ = self.dsp.block3(x)
+
+        x = self.dsp.block4(x, res2)
+        x = self.dsp.block5(x, res1)
+
+        mask = F.softmax(self.dsp.linear_score(x), dim=-1)
+        offset = torch.sigmoid(self.dsp.linear_dist(x))
+        tof = map_patch_offset_to_full_tof_batched(offset, self.dsp.patch_dim)
+
+        tof = tof.view(b, n_rows, n_cols, n_patches, 1)
+        offset = offset.view(b, n_rows, n_cols, n_patches, 1)
+        mask = mask.view(b, n_rows, n_cols, n_patches, -1)
+
+        return {"patch_class": mask, "patch_offset": offset, "tof": tof, "features": x}
 
 class HistogramEMDLoss(nn.Module):
     """
